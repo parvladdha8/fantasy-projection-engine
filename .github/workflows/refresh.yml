@@ -43,6 +43,13 @@ jobs:
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: uv run python scripts/fetch_weather.py
+      - name: Grade finished weeks (backup to score.yml; reuses this run's download)
+        # GitHub's scheduler dropped every Tuesday grading run on Dec 1 2026; refreshes run far more often, so each one
+        # also grades any finished week (DECISIONS.md 2026-12-06). Grading is idempotent: re-running changes nothing.
+        if: always()
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: uv run python scripts/score_live.py --reuse-pull
       - name: Keep this run's 2026 download for 14 days (traceability)
         if: always()
         uses: actions/upload-artifact@v4

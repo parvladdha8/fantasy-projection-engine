@@ -90,7 +90,21 @@ def verify_frozen(raw_dir: Path = RAW_DIR, manifest: Path = FROZEN_MANIFEST) -> 
     return len(lines)
 
 
-def pull_live(season: int, stamp: str | None = None) -> Path:
+def pull_live(season: int, stamp: str | None = None, tries: int = 3, wait: float = 60.0) -> Path:
+    """Download the live season, retrying on failure (Dec 1 2026: nflverse served a half-written roster file and the
+    grading run gave up). A failed attempt's folder is deleted so it can never be mistaken for a complete pull."""
+    import time
+    for attempt in range(tries):
+        try:
+            return _pull_live_once(season, stamp if attempt == 0 else None)
+        except Exception as e:
+            if attempt == tries - 1:
+                raise
+            print(f"download attempt {attempt + 1} failed ({type(e).__name__}: {e}); retrying in {wait * (attempt + 1):.0f}s")
+            time.sleep(wait * (attempt + 1))
+
+
+def _pull_live_once(season: int, stamp: str | None = None) -> Path:
     """Download the in-progress season into its OWN timestamped folder, data/live/<season>/<UTC stamp>/.
     The frozen 2018–2025 files in data/raw/ (behind every committed result) are never touched, and every
     pull is kept, so we can later show exactly what data a projection was made from."""
@@ -98,6 +112,16 @@ def pull_live(season: int, stamp: str | None = None) -> Path:
     stamp = stamp or datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     out = LIVE_DIR / str(season) / stamp
     out.mkdir(parents=True, exist_ok=False)
+    try:
+        _download(season, out)
+    except Exception:
+        import shutil
+        shutil.rmtree(out, ignore_errors=True)   # only this attempt's folder: never leave a half-written pull behind
+        raise
+    return out
+
+
+def _download(season: int, out: Path) -> None:
     nfl.load_player_stats([season], summary_level="week").write_parquet(out / "player_stats_week.parquet")
     nfl.load_schedules([season]).write_parquet(out / "schedules.parquet")
     nfl.load_snap_counts([season]).write_parquet(out / "snap_counts.parquet")
@@ -110,7 +134,6 @@ def pull_live(season: int, stamp: str | None = None) -> Path:
         d[d["dt"] == d["dt"].max()].to_parquet(out / "depth_charts.parquet")
     except Exception as e:
         print(f"WARNING: depth charts unavailable ({type(e).__name__}: {e})")
-    return out
 
 
 def latest_live(season: int) -> Path:

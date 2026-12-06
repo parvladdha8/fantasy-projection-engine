@@ -61,3 +61,20 @@ def actual_points(stats: pd.DataFrame, frozen: pd.DataFrame, season: int, week: 
     keys = frozen[["player_id", "game_id"]].drop_duplicates()
     a = keys.merge(s, on="player_id", how="inner").rename(columns={"fantasy_points_ppr": "points_ppr"})
     return a.assign(season=season, week=week).dropna(subset=["points_ppr"])
+
+
+OVERDUE_HOURS = 36   # after the end of the week's last game day (UTC): Monday night game → Wednesday 12:00 UTC (4 am PT)
+
+
+def overdue_weeks(schedules: pd.DataFrame, frozen_weeks, scored_weeks, season: int, now: str) -> list[int]:
+    """Weeks we froze projections for whose results should be public by now but aren't (DECISIONS.md 2026-12-06:
+    results are promised every Wednesday)."""
+    out = []
+    for w in sorted(set(int(x) for x in frozen_weeks) - set(int(x) for x in scored_weeks)):
+        g = schedules[(schedules["season"] == season) & (schedules["week"] == w) & (schedules["game_type"] == "REG")]
+        if g.empty:
+            continue
+        end = pd.Timestamp(g["gameday"].max(), tz="UTC") + pd.Timedelta(days=1)
+        if pd.Timestamp(now) >= end + pd.Timedelta(hours=OVERDUE_HOURS):
+            out.append(w)
+    return out

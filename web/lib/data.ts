@@ -2,6 +2,10 @@
 // (Row Level Security; see db/supabase_security.sql). Sleeper's projections are never readable through it.
 import { cacheLife } from "next/cache";
 
+// Data shown on the site is re-read from Supabase at least every 5 minutes (DECISIONS.md 2026-12-06: the scoreboard
+// once showed an old copy to the first visitor after a quiet stretch).
+const FRESH = { stale: 60, revalidate: 60, expire: 300 };
+
 export type Projection = {
   player_id: string; game_id: string; season: number; week: number; player_name: string; position: string;
   team: string; median: number; floor: number; ceiling: number; baseline: number | null; explanation: string | null;
@@ -29,7 +33,7 @@ async function query<T>(path: string): Promise<T[]> {
 
 export async function latestProjections(): Promise<{ run: Run | null; rows: Projection[] }> {
   "use cache";
-  cacheLife("minutes");
+  cacheLife(FRESH);
   const [run] = await query<Run>("runs?status=eq.ok&order=started_at.desc&limit=1");
   if (!run) return { run: null, rows: [] };
   const rows = await query<Projection>(`projections?run_id=eq.${encodeURIComponent(run.run_id)}&order=median.desc&limit=2000`);
@@ -38,7 +42,7 @@ export async function latestProjections(): Promise<{ run: Run | null; rows: Proj
 
 export async function playerHistory(playerId: string): Promise<{ frozen: Frozen[]; actuals: Actual[] }> {
   "use cache";
-  cacheLife("minutes");
+  cacheLife(FRESH);
   const id = encodeURIComponent(playerId);
   const [frozen, actuals] = await Promise.all([
     query<Frozen>(`frozen_projections?player_id=eq.${id}&source=eq.ours&order=kickoff.desc&limit=40`),
@@ -49,7 +53,7 @@ export async function playerHistory(playerId: string): Promise<{ frozen: Frozen[
 
 export async function leaderboard(): Promise<{ weeks: WeekResult[]; positions: PositionResult[]; highlights: Highlight[] }> {
   "use cache";
-  cacheLife("minutes");
+  cacheLife(FRESH);
   const [weeks, positions, highlights] = await Promise.all([
     query<WeekResult>("leaderboard_weekly?order=season.desc,week.desc&limit=500"),
     query<PositionResult>("leaderboard_position?order=season.desc,week.desc&limit=2000"),

@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { connection } from "next/server";
 import Link from "next/link";
 import { latestProjections, formatPT } from "@/lib/data";
 import type { Metadata } from "next";
@@ -22,7 +24,17 @@ const STATS = [
   { value: "82.7%", unit: "", label: "of outcomes landed between our floor and ceiling (target 80%)" },
 ];
 
-export default async function Home() {
+// Rendered on every request (numbers cached at most ~5 minutes), never served from a saved copy of the page.
+export default function Home() {
+  return (
+    <Suspense fallback={<p className="text-subtle">Loading…</p>}>
+      <HomeContent />
+    </Suspense>
+  );
+}
+
+async function HomeContent() {
+  await connection();
   const { run, rows } = await latestProjections();
   const week = rows[0]?.week;
   return (

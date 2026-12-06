@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { connection } from "next/server";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { leaderboard, accuracyEdge, PLATFORM_LABEL, type WeekResult, type PositionResult, type Highlight } from "@/lib/data";
@@ -16,7 +18,17 @@ function record(weeks: WeekResult[]) {
   return `${w}–${l}${t ? `–${t}` : ""}`;
 }
 
-export default async function Big60() {
+// Rendered on every request (numbers cached at most ~5 minutes), never served from a saved copy of the page.
+export default function Big60() {
+  return (
+    <Suspense fallback={<p className="text-subtle">Loading…</p>}>
+      <Big60Content />
+    </Suspense>
+  );
+}
+
+async function Big60Content() {
+  await connection();
   const { weeks, positions, highlights } = await leaderboard();
   const platforms = [...new Set([...ORDER, ...weeks.map((w) => w.platform)])].filter((p) => weeks.some((w) => w.platform === p));
   return (
